@@ -21,6 +21,7 @@ Rangmanch is a social discovery space for movies and television shows. The first
 - As a registered user, I can add a title to my watchlist.
 - As a registered user, I can mark a title as watched or currently watching.
 - As a registered user, I can remove a title from my list.
+- As a user of the session-based prototype, I can filter my watchlist by tracking status.
 
 ### Community
 - As a visitor, I can submit a display-name rating for a title in the prototype.
