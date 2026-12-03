@@ -28,14 +28,18 @@ public class WatchlistController {
     }
 
     @GetMapping
-    public String view(HttpSession session, Model model) {
+    public String view(@RequestParam(required = false) WatchStatus status, HttpSession session, Model model) {
         Set<Long> ids = watchlistIds(session);
         Map<Long, WatchStatus> statuses = watchlistStatuses(session);
         List<Title> titles = new ArrayList<>();
         for (Long id : ids) {
             catalogService.findById(id).ifPresent(titles::add);
         }
+        if (status != null) {
+            titles.removeIf(title -> statuses.getOrDefault(title.getId(), WatchStatus.PLAN_TO_WATCH) != status);
+        }
         model.addAttribute("titles", titles);
+        model.addAttribute("selectedStatus", status);
         model.addAttribute("statuses", statuses);
         model.addAttribute("watchStatuses", WatchStatus.values());
         return "watchlist";
