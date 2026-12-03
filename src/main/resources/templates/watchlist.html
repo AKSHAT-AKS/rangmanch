@@ -6,6 +6,15 @@
 <main class="container catalogue-page">
   <section class="section-heading"><div><p class="eyebrow">YOUR PERSONAL COLLECTION</p><h1>My watchlist</h1><p class="intro">Keep the stories you want to come back to in one place.</p></div></section>
   <p class="notice" th:if="${message}" th:text="${message}"></p>
+  <form class="catalogue-filters" method="get" th:action="@{/watchlist}">
+    <label for="watch-status-filter">Filter by status</label>
+    <select id="watch-status-filter" name="status">
+      <option value="">All titles</option>
+      <option th:each="status : ${watchStatuses}" th:value="${status}" th:text="${status.label}" th:selected="${selectedStatus == status}">Status</option>
+    </select>
+    <button class="small-button" type="submit">Apply</button>
+    <a class="back" th:href="@{/watchlist}">Clear</a>
+  </form>
   <div class="grid" th:if="${!titles.isEmpty()}">
     <div class="card" th:each="title : ${titles}">
       <span class="type" th:text="${title.type}">MOVIE</span><h3 th:text="${title.name}">Title</h3>
