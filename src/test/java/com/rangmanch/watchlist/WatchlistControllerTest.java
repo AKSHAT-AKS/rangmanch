@@ -111,4 +111,25 @@ class WatchlistControllerTest {
         assertThat(secondTitles).isEmpty();
     }
 
+
+    @Test
+    @Transactional
+    void filteringByStatusShowsOnlyMatchingTitles() throws Exception {
+        Title watched = titleRepository.saveAndFlush(new Title(
+                "Watched Filter Film", TitleType.MOVIE, 2025, "Drama", "A test synopsis."));
+        Title planned = titleRepository.saveAndFlush(new Title(
+                "Planned Filter Film", TitleType.MOVIE, 2024, "Comedy", "A test synopsis."));
+        MvcResult addResult = mockMvc.perform(post("/watchlist/{id}", watched.getId())).andReturn();
+        MockHttpSession session = (MockHttpSession) addResult.getRequest().getSession(false);
+        mockMvc.perform(post("/watchlist/{id}", planned.getId()).session(session));
+        mockMvc.perform(post("/watchlist/{id}/status", watched.getId())
+                        .session(session).param("status", "WATCHED"));
+
+        MvcResult filtered = mockMvc.perform(get("/watchlist").session(session).param("status", "WATCHED"))
+                .andExpect(status().isOk())
+                .andReturn();
+        @SuppressWarnings("unchecked")
+        List<Title> titles = (List<Title>) filtered.getModelAndView().getModel().get("titles");
+        assertThat(titles).extracting(Title::getName).containsExactly("Watched Filter Film");
+    }
 }
