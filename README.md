@@ -13,12 +13,10 @@ The first version will focus on a small, usable set of features:
 - Browse and search for movies and shows.
 - View a title page with basic details.
 - Filter the catalogue by movie or series.
-- Save titles to a session-based watchlist and remove them later.
+- Save titles to a browser-session watchlist and remove them later.
+- Track each saved title as plan to watch, watching, or watched.
+- Filter the watchlist by tracking status.
 - Submit a 1–5 rating and a short written review on a title page.
-- Create a personal watchlist.
-- Mark titles as watched or currently watching.
-- Rate titles and write short reviews.
-- Explore reviews and recommendations from other users.
 
 ## Development stages
 
@@ -40,7 +38,7 @@ The first version will focus on a small, usable set of features:
 
 ## Current status
 
-The initial catalogue application is implemented with Java 21, Spring Boot, Thymeleaf, Spring Data JPA, and an H2 file database. It includes searchable sample movie/series records and title detail pages. The catalogue currently uses local seed data. Users can add and remove titles from a browser-session watchlist, track each title as plan to watch, currently watching, or watched, and submit a display-name review with a 1–5 rating. Watchlist entries and statuses are cleared when the session ends. External metadata integration, registered accounts, persistent per-user watchlists, watched/currently-watching status, review editing/deletion, moderation, and broader social discovery remain future work.
+The initial catalogue application is implemented with Java 21, Spring Boot, Thymeleaf, Spring Data JPA, and an H2 file database. It includes searchable sample movie/series records and title detail pages. The catalogue currently uses local seed data. Users can add and remove titles from a browser-session watchlist, track each title as plan to watch, currently watching, or watched, filter the list by status, and submit a display-name review with a 1–5 rating. Watchlist entries and statuses are cleared when the session ends. External metadata integration, registered accounts, persistent per-user watchlists, watched/currently-watching status, review editing/deletion, moderation, and broader social discovery remain future work.
 
 **Development safety:** Reviews are currently anonymous apart from a user-entered display name and are not moderated. Do not expose this prototype publicly until authentication, authorization, abuse prevention, and moderation are implemented.
 
