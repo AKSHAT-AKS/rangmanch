@@ -18,6 +18,23 @@ with sync_playwright() as p:
     page.get_by_label("Private review / viewing note").fill("Synthetic test review")
     page.get_by_role("button", name="Save to my journal").click()
     expect(page.locator("#stats")).to_contain_text("2.8")
+    # Quick actions must not silently replace journal status or metadata.
+    for status in ("Watched", "Watching"):
+        page.locator("#catalogue").get_by_role("button", name=status, exact=True).click()
+        expect(page.locator("#detail")).to_be_visible()
+        expect(page.get_by_label("Viewing status")).to_have_value(status)
+        expect(page.get_by_label("Your rating")).to_have_value("5")
+        expect(page.get_by_label("Private review / viewing note")).to_have_value("Synthetic test review")
+        page.locator("#close").click()
+        expect(page.locator("#catalogue").get_by_role("button", name=status, exact=True)).to_be_visible()
+        if status == "Watched":
+            expect(page.locator("#stats")).to_contain_text("2.8")
+            page.locator("#catalogue").get_by_role("button", name="Details").click()
+            page.get_by_label("Viewing status").select_option("Watching")
+            page.get_by_role("button", name="Save to my journal").click()
+    page.locator("#catalogue").get_by_role("button", name="Watching", exact=True).click()
+    page.get_by_label("Viewing status").select_option("Watched")
+    page.get_by_role("button", name="Save to my journal").click()
     page.reload()
     expect(page.locator("#saved .card")).to_have_count(1)
     page.locator("#matchmood").select_option("feel-good")
