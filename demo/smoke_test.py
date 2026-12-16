@@ -37,6 +37,33 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Save to my journal").click()
     page.reload()
     expect(page.locator("#saved .card")).to_have_count(1)
+    # Collections are persistent sets, not duplicate journal entries.
+    page.locator("#collectionname").fill("Synthetic weekend")
+    page.get_by_role("button", name="Create collection").click()
+    expect(page.locator("#collections")).to_contain_text("Synthetic weekend (0)")
+    page.locator("#q").fill("Interstellar")
+    for _ in range(2):
+        page.locator("#catalogue").get_by_role("button", name="Details").click()
+        page.get_by_label("Add to collection").select_option("Synthetic weekend")
+        page.get_by_role("button", name="Add to collection", exact=True).click()
+        expect(page.locator("#detail")).not_to_be_visible()
+        expect(page.locator("#collections")).to_contain_text("Synthetic weekend (1)")
+    page.reload()
+    expect(page.locator("#collections")).to_contain_text("Synthetic weekend (1)")
+    with page.expect_download() as download:
+        page.locator("#export").click()
+    exported = json.loads(download.value.path().read_text(encoding="utf-8"))
+    assert len(exported["collections"]["Synthetic weekend"]) == 1
+    entry = exported["library"][exported["collections"]["Synthetic weekend"][0]]
+    assert entry["status"] == "Watched" and entry["rating"] == 5
+    assert entry["review"] == "Synthetic test review"
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    page.locator("#collections").get_by_role("button", name="Delete").click()
+    expect(page.locator("#collections")).to_contain_text("Synthetic weekend (1)")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#collections").get_by_role("button", name="Delete").click()
+    expect(page.locator("#collections")).not_to_contain_text("Synthetic weekend")
+    expect(page.locator("#saved .card")).to_have_count(1)
     page.locator("#matchmood").select_option("feel-good")
     page.locator("#matchbtn").click()
     expect(page.locator("#matches .card").first).to_contain_text("Matches your mood")
