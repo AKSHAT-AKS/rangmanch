@@ -36,4 +36,24 @@ class AccountCredentialsTest {
         assertTrue(credentials.matches(account, password));
         assertFalse(credentials.matches(account, password + "x"));
     }
+    @Test
+    void countsSupplementaryCharactersRatherThanUtf16Units() {
+        String symbol = new String(Character.toChars(0x1F642));
+        assertThrows(IllegalArgumentException.class,
+            () -> credentials.create("demo.user", symbol.repeat(11)));
+        String password = symbol.repeat(18);
+        Account account = credentials.create("demo.user", password);
+        assertTrue(credentials.matches(account, password));
+        assertFalse(credentials.matches(account, password + symbol));
+        assertFalse(credentials.matches(account, symbol.repeat(17) + "abcd"));
+    }
+
+    @Test
+    void rejectsUnpairedSurrogatesInsteadOfEncodingReplacementCharacters() {
+        String malformed = "synthetic-password" + (char) 0xD800;
+        assertThrows(IllegalArgumentException.class,
+            () -> credentials.create("demo.user", malformed));
+        Account account = credentials.create("demo.user", "synthetic-password?");
+        assertFalse(credentials.matches(account, malformed));
+    }
 }
