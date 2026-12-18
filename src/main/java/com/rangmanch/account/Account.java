@@ -1,6 +1,7 @@
 package com.rangmanch.account;
 
 import jakarta.persistence.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -15,6 +16,7 @@ public class Account {
     @Column(nullable = false, length = 80, updatable = false)
     private String login;
 
+    @JsonIgnore // Never expose credentials even with private-field JSON visibility.
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
