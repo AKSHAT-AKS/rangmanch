@@ -47,6 +47,28 @@ class SessionCookieIntegrationTest {
         assertTrue(attributes.contains("samesite=lax"));
     }
 
+    @Test
+    void urlSessionIdentifierCannotResumeExistingSession() {
+        var first = http.getForEntity("/__test/session-cookie", String.class);
+        assertEquals(200, first.getStatusCode().value());
+        String original = sessionId(first.getHeaders());
+
+        var second = http.getForEntity(
+            "/__test/session-cookie;jsessionid=" + original, String.class);
+        assertEquals(200, second.getStatusCode().value());
+        assertNotEquals(original, sessionId(second.getHeaders()),
+            "URL session identifiers must not resume an existing session");
+    }
+
+    private static String sessionId(HttpHeaders headers) {
+        var cookies = headers.get(HttpHeaders.SET_COOKIE);
+        assertNotNull(cookies);
+        return cookies.stream()
+            .filter(value -> value.startsWith("JSESSIONID="))
+            .map(value -> value.split(";", 2)[0].substring("JSESSIONID=".length()))
+            .findFirst().orElseThrow();
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class ProbeConfiguration {
         @Bean Probe sessionCookieProbe() { return new Probe(); }
