@@ -25,7 +25,7 @@ class AccountHttpSecurity {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET, "/account/csrf").permitAll()
                 .requestMatchers(HttpMethod.POST, "/account/login").permitAll()
-                .requestMatchers(HttpMethod.GET, "/account/me").hasRole("ACCOUNT")
+                .requestMatchers(HttpMethod.GET, "/account/me", "/account/watchlist").hasRole("ACCOUNT")
                 .anyRequest().denyAll())
             .csrf(Customizer.withDefaults())
             .requestCache(cache -> cache.disable())
