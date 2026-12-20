@@ -23,6 +23,7 @@ class AccountHttpSecurity {
         return http.securityMatcher("/account", "/account/**")
             .authenticationProvider(new AccountAuthenticationProvider(gate))
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers(HttpMethod.GET, "/account/csrf").permitAll()
                 .requestMatchers(HttpMethod.POST, "/account/login").permitAll()
                 .requestMatchers(HttpMethod.GET, "/account/me").hasRole("ACCOUNT")
                 .anyRequest().denyAll())
