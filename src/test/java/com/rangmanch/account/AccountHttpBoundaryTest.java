@@ -173,4 +173,44 @@ class AccountHttpBoundaryTest {
     void publicHomeRemainsAccessibleWithAccountProfileEnabled() throws Exception {
         mvc.perform(get("/")).andExpect(status().isOk());
     }
+    @Autowired AccountWatchlistRepository watchlists;
+
+    @Test
+    void watchlistReadIsOwnerScopedAndIgnoresSpoofedOwner() throws Exception {
+        String password = "synthetic-watchlist-password";
+        Long first = registration.register("synthetic.watchlist.first", password);
+        try {
+            Long second = registration.register("synthetic.watchlist.second", password);
+            try {
+                watchlists.save(new AccountWatchlistEntry(accounts.findById(first).orElseThrow(), 12L));
+                watchlists.save(new AccountWatchlistEntry(accounts.findById(first).orElseThrow(), 3L));
+                watchlists.save(new AccountWatchlistEntry(accounts.findById(second).orElseThrow(), 99L));
+                var a = loginSession("synthetic.watchlist.first", password);
+                var b = loginSession("synthetic.watchlist.second", password);
+                mvc.perform(get("/account/watchlist")).andExpect(status().isUnauthorized());
+                mvc.perform(get("/account/watchlist").session(a).param("accountId", second.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(content().json("[3,12]", true));
+                mvc.perform(get("/account/watchlist").session(b))
+                    .andExpect(status().isOk()).andExpect(content().json("[99]", true));
+                var csrf = mvc.perform(get("/account/csrf").session(a))
+                    .andExpect(status().isOk()).andReturn();
+                String token = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .readTree(csrf.getResponse().getContentAsString()).get("token").asText();
+                mvc.perform(post("/account/watchlist").session(a).header("X-CSRF-TOKEN", token))
+                    .andExpect(status().isForbidden());
+                mvc.perform(delete("/account/watchlist").session(a).header("X-CSRF-TOKEN", token))
+                    .andExpect(status().isForbidden());
+            } finally {
+                watchlists.removeTitle(second, 99L);
+                accounts.deleteById(second);
+            }
+        } finally {
+            watchlists.removeTitle(first, 12L);
+            watchlists.removeTitle(first, 3L);
+            accounts.deleteById(first);
+        }
+    }
+
 }
