@@ -64,6 +64,54 @@ class AccountHttpBoundaryTest {
             .andExpect(status().isForbidden());
     }
 
+    @Autowired AccountRegistration registration;
+    @Autowired AccountRepository accounts;
+
+    @Test
+    void persistedAccountLoginRotatesSessionAndLogoutRevokesIdentity() throws Exception {
+        String login = "synthetic.http.lifecycle";
+        String password = "synthetic-lifecycle-password";
+        Long id = registration.register(login, password);
+        try {
+            var bootstrap = mvc.perform(get("/account/csrf"))
+                .andExpect(status().isOk()).andReturn();
+            var session = (org.springframework.mock.web.MockHttpSession)
+                bootstrap.getRequest().getSession(false);
+            org.junit.jupiter.api.Assertions.assertNotNull(session);
+            String anonymousId = session.getId();
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            String oldToken = mapper.readTree(bootstrap.getResponse().getContentAsString())
+                .get("token").asText();
+
+            var authenticated = mvc.perform(post("/account/login").session(session)
+                .header("X-CSRF-TOKEN", oldToken)
+                .param("username", login).param("password", password))
+                .andExpect(status().isNoContent()).andReturn();
+            var loggedIn = (org.springframework.mock.web.MockHttpSession)
+                authenticated.getRequest().getSession(false);
+            org.junit.jupiter.api.Assertions.assertNotNull(loggedIn);
+            org.junit.jupiter.api.Assertions.assertNotEquals(anonymousId, loggedIn.getId());
+            mvc.perform(get("/account/me").session(loggedIn))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountId").value(id.intValue()));
+
+            mvc.perform(post("/account/logout").session(loggedIn)
+                .header("X-CSRF-TOKEN", oldToken))
+                .andExpect(status().isForbidden());
+            var refreshed = mvc.perform(get("/account/csrf").session(loggedIn))
+                .andExpect(status().isOk()).andReturn();
+            String freshToken = mapper.readTree(refreshed.getResponse().getContentAsString())
+                .get("token").asText();
+            mvc.perform(post("/account/logout").session(loggedIn)
+                .header("X-CSRF-TOKEN", freshToken))
+                .andExpect(status().isNoContent());
+            org.junit.jupiter.api.Assertions.assertTrue(loggedIn.isInvalid());
+            mvc.perform(get("/account/me")).andExpect(status().isUnauthorized());
+        } finally {
+            accounts.deleteById(id);
+        }
+    }
+
     @Test
     void loginWithoutCsrfIsRejectedBeforeAuthentication() throws Exception {
         mvc.perform(post("/account/login")
