@@ -41,6 +41,30 @@ class AccountHttpBoundaryTest {
     }
 
     @Test
+    void csrfBootstrapIsNonCacheableAndBoundToSession() throws Exception {
+        var result = mvc.perform(get("/account/csrf"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.headerName").value("X-CSRF-TOKEN"))
+            .andExpect(jsonPath("$.token").isNotEmpty())
+            .andReturn();
+        var session = (org.springframework.mock.web.MockHttpSession) result.getRequest().getSession(false);
+        org.junit.jupiter.api.Assertions.assertNotNull(session);
+        var token = new com.fasterxml.jackson.databind.ObjectMapper()
+            .readTree(result.getResponse().getContentAsString()).get("token").asText();
+        mvc.perform(post("/account/login").session(session)
+            .header("X-CSRF-TOKEN", token)
+            .param("username", "synthetic.nonexistent")
+            .param("password", "synthetic-password"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post("/account/login")
+            .header("X-CSRF-TOKEN", token)
+            .param("username", "synthetic.nonexistent")
+            .param("password", "synthetic-password"))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
     void loginWithoutCsrfIsRejectedBeforeAuthentication() throws Exception {
         mvc.perform(post("/account/login")
             .param("username", "synthetic.user")
