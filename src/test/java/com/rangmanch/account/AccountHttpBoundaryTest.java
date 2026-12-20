@@ -113,6 +113,50 @@ class AccountHttpBoundaryTest {
     }
 
     @Test
+    void independentSessionsKeepTheirOwnIdentityAndLogoutIsLocal() throws Exception {
+        String password = "synthetic-isolation-password";
+        Long first = registration.register("synthetic.isolation.first", password);
+        try {
+            Long second = registration.register("synthetic.isolation.second", password);
+            try {
+                var a = loginSession("synthetic.isolation.first", password);
+                var b = loginSession("synthetic.isolation.second", password);
+                org.junit.jupiter.api.Assertions.assertNotEquals(a.getId(), b.getId());
+                mvc.perform(get("/account/me").session(a))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.accountId").value(first.intValue()));
+                mvc.perform(get("/account/me").session(b))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.accountId").value(second.intValue()));
+                mvc.perform(get("/account/me")).andExpect(status().isUnauthorized());
+                var tokenResponse = mvc.perform(get("/account/csrf").session(a))
+                    .andExpect(status().isOk()).andReturn();
+                String token = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .readTree(tokenResponse.getResponse().getContentAsString()).get("token").asText();
+                mvc.perform(post("/account/logout").session(a).header("X-CSRF-TOKEN", token))
+                    .andExpect(status().isNoContent());
+                org.junit.jupiter.api.Assertions.assertTrue(a.isInvalid());
+                mvc.perform(get("/account/me").session(b))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.accountId").value(second.intValue()));
+            } finally {
+                accounts.deleteById(second);
+            }
+        } finally {
+            accounts.deleteById(first);
+        }
+    }
+
+    private org.springframework.mock.web.MockHttpSession loginSession(String login, String password) throws Exception {
+        var bootstrap = mvc.perform(get("/account/csrf")).andExpect(status().isOk()).andReturn();
+        var session = (org.springframework.mock.web.MockHttpSession) bootstrap.getRequest().getSession(false);
+        org.junit.jupiter.api.Assertions.assertNotNull(session);
+        String token = new com.fasterxml.jackson.databind.ObjectMapper()
+            .readTree(bootstrap.getResponse().getContentAsString()).get("token").asText();
+        var result = mvc.perform(post("/account/login").session(session)
+            .header("X-CSRF-TOKEN", token).param("username", login).param("password", password))
+            .andExpect(status().isNoContent()).andReturn();
+        return (org.springframework.mock.web.MockHttpSession) result.getRequest().getSession(false);
+    }
+
+    @Test
     void loginWithoutCsrfIsRejectedBeforeAuthentication() throws Exception {
         mvc.perform(post("/account/login")
             .param("username", "synthetic.user")
