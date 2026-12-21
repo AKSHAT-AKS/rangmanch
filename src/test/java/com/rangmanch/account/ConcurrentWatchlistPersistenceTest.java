@@ -46,6 +46,40 @@ class ConcurrentWatchlistPersistenceTest {
         }
     }
 
+    @Test
+    void concurrentInsertionsForDifferentOwnersRemainIsolated() throws Exception {
+        Long firstOwner = accounts.saveAndFlush(
+            new Account("synthetic.watch.first", "synthetic-encoded-value")).getId();
+        Long secondOwner = accounts.saveAndFlush(
+            new Account("synthetic.watch.second", "synthetic-encoded-value")).getId();
+        var workers = Executors.newFixedThreadPool(2);
+        var start = new CyclicBarrier(2);
+        try {
+            Future<Boolean> first = workers.submit(() -> insert(start, firstOwner));
+            Future<Boolean> second = workers.submit(() -> insert(start, secondOwner));
+            assertTrue(first.get(20, TimeUnit.SECONDS));
+            assertTrue(second.get(20, TimeUnit.SECONDS));
+            assertEquals(List.of(7L), watchlists.findTitleIds(firstOwner));
+            assertEquals(List.of(7L), watchlists.findTitleIds(secondOwner));
+            new TransactionTemplate(manager).executeWithoutResult(status -> {
+                accounts.lockById(firstOwner).orElseThrow();
+                assertEquals(1, watchlists.removeTitle(firstOwner, 7L));
+            });
+            assertTrue(watchlists.findTitleIds(firstOwner).isEmpty());
+            assertEquals(List.of(7L), watchlists.findTitleIds(secondOwner));
+        } finally {
+            workers.shutdownNow();
+            assertTrue(workers.awaitTermination(20, TimeUnit.SECONDS));
+            for (Long owner : List.of(firstOwner, secondOwner)) {
+                new TransactionTemplate(manager).executeWithoutResult(status -> {
+                    accounts.lockById(owner).orElseThrow();
+                    watchlists.removeTitle(owner, 7L);
+                    accounts.deleteById(owner);
+                });
+            }
+        }
+    }
+
     private boolean insert(CyclicBarrier start, Long owner) throws Exception {
         start.await(10, TimeUnit.SECONDS);
         var transaction = new TransactionTemplate(manager);
