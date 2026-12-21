@@ -63,4 +63,42 @@ class ConcurrentWatchlistServiceTest {
             titles.deleteById(title);
         }
     }
+
+    @Test
+    void competingAddAndRemovePreserveMembershipInvariant() throws Exception {
+        Long title = titles.saveAndFlush(new Title("Synthetic competing mutation fixture",
+            TitleType.MOVIE, 2020, "Synthetic", "Test fixture")).getId();
+        Long owner = accounts.saveAndFlush(new Account("synthetic.service.race", "synthetic-encoded-value")).getId();
+        var workers = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 5; round++) {
+                service.remove(auth(owner), title);
+                var start = new CyclicBarrier(2);
+                Future<Void> add = workers.submit(() -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    service.add(auth(owner), title);
+                    return null;
+                });
+                Future<Void> remove = workers.submit(() -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    service.remove(auth(owner), title);
+                    return null;
+                });
+                add.get(20, TimeUnit.SECONDS);
+                remove.get(20, TimeUnit.SECONDS);
+                // Either serial order is legal; duplicates and failed transactions are not.
+                List<Long> result = service.list(auth(owner));
+                assertTrue(result.isEmpty() || result.equals(List.of(title)));
+                // A subsequent mutation must still work after both transactions finish.
+                service.add(auth(owner), title);
+                assertEquals(List.of(title), service.list(auth(owner)));
+            }
+        } finally {
+            workers.shutdownNow();
+            assertTrue(workers.awaitTermination(20, TimeUnit.SECONDS));
+            service.remove(auth(owner), title);
+            accounts.deleteById(owner);
+            titles.deleteById(title);
+        }
+    }
 }
