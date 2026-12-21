@@ -12,6 +12,29 @@ class AccountPersistenceTest {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private AccountRepository accounts;
+
+    @Test
+    void accountLockFindsExistingRowAndReturnsEmptyForMissingRow() {
+        Account account = new Account("lock.demo", "synthetic-encoded-value");
+        entityManager.persist(account);
+        entityManager.flush();
+        Long id = account.getId();
+        entityManager.clear();
+
+        assertEquals(id, accounts.lockById(id).orElseThrow().getId());
+        assertTrue(accounts.lockById(Long.MAX_VALUE).isEmpty());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional(
+        propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    void accountLockRequiresCallerTransaction() {
+        assertThrows(org.springframework.transaction.IllegalTransactionStateException.class,
+            () -> accounts.lockById(1L));
+    }
+
     @Test
     void persistsNormalizedLoginAndGeneratedIdentity() {
         Account account = new Account("  DEMO.User  ", "synthetic-encoded-value");
