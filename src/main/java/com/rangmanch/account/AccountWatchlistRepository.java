@@ -11,6 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 interface AccountWatchlistRepository extends Repository<AccountWatchlistEntry, Long> {
     AccountWatchlistEntry save(AccountWatchlistEntry entry);
 
+    /** Membership check for callers holding the account mutation lock. */
+    @Transactional(readOnly = true)
+    boolean existsByAccount_IdAndTitleId(Long accountId, Long titleId);
+
     @Transactional(readOnly = true)
     @Query("select w.titleId from AccountWatchlistEntry w where w.account.id = :owner order by w.titleId")
     List<Long> findTitleIds(@Param("owner") Long owner);
