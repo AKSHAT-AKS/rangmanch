@@ -1,6 +1,7 @@
 package com.rangmanch.account;
 
 import java.util.List;
+import com.rangmanch.title.TitleRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
@@ -12,7 +13,8 @@ import static org.mockito.Mockito.*;
 class AccountWatchlistServiceTest {
     private final AccountWatchlistRepository repository = mock(AccountWatchlistRepository.class);
     private final AccountRepository accounts = mock(AccountRepository.class);
-    private final AccountWatchlistService service = new AccountWatchlistService(repository, accounts);
+    private final TitleRepository titles = mock(TitleRepository.class);
+    private final AccountWatchlistService service = new AccountWatchlistService(repository, accounts, titles);
 
     private UsernamePasswordAuthenticationToken account(long id) {
         return UsernamePasswordAuthenticationToken.authenticated(id, null,
@@ -63,5 +65,38 @@ class AccountWatchlistServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.remove(account(42), null));
         assertThrows(IllegalArgumentException.class, () -> service.remove(account(42), 0L));
         verifyNoInteractions(repository, accounts);
+    }
+    @Test
+    void addChecksCatalogueAndLocksBeforeMembershipAndSave() {
+        when(titles.existsById(7L)).thenReturn(true);
+        when(accounts.lockById(42L)).thenReturn(Optional.of(mock(Account.class)));
+        service.add(account(42), 7L);
+        var order = inOrder(titles, accounts, repository);
+        order.verify(titles).existsById(7L);
+        order.verify(accounts).lockById(42L);
+        order.verify(repository).existsByAccount_IdAndTitleId(42L, 7L);
+        order.verify(repository).save(argThat(entry -> entry.getTitleId().equals(7L)));
+    }
+
+    @Test
+    void existingMembershipIsNotInsertedAgain() {
+        when(titles.existsById(7L)).thenReturn(true);
+        when(accounts.lockById(42L)).thenReturn(Optional.of(mock(Account.class)));
+        when(repository.existsByAccount_IdAndTitleId(42L, 7L)).thenReturn(true);
+        service.add(account(42), 7L);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void addRejectsInvalidUnknownAndStaleIdentity() {
+        assertThrows(AccessDeniedException.class, () -> service.add(null, 7L));
+        assertThrows(IllegalArgumentException.class, () -> service.add(account(42), 0L));
+        verifyNoInteractions(titles, accounts, repository);
+        assertThrows(java.util.NoSuchElementException.class, () -> service.add(account(42), 7L));
+        verifyNoInteractions(accounts, repository);
+        when(titles.existsById(7L)).thenReturn(true);
+        when(accounts.lockById(42L)).thenReturn(Optional.empty());
+        assertThrows(AccessDeniedException.class, () -> service.add(account(42), 7L));
+        verifyNoInteractions(repository);
     }
 }

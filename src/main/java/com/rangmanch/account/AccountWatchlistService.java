@@ -1,6 +1,8 @@
 package com.rangmanch.account;
 
 import java.util.List;
+import com.rangmanch.title.TitleRepository;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -11,17 +13,35 @@ import org.springframework.transaction.annotation.Transactional;
 class AccountWatchlistService {
     private final AccountWatchlistRepository watchlists;
     private final AccountRepository accounts;
+    private final TitleRepository titles;
 
-    AccountWatchlistService(AccountWatchlistRepository watchlists, AccountRepository accounts) {
+    AccountWatchlistService(AccountWatchlistRepository watchlists, AccountRepository accounts, TitleRepository titles) {
         this.watchlists = watchlists;
         this.accounts = accounts;
+        this.titles = titles;
     }
 
     List<Long> list(Authentication authentication) {
         return watchlists.findTitleIds(owner(authentication));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void add(Authentication authentication, Long titleId) {
+        Long accountId = owner(authentication);
+        if (titleId == null || titleId <= 0) {
+            throw new IllegalArgumentException("Invalid title ID");
+        }
+        if (!titles.existsById(titleId)) {
+            throw new java.util.NoSuchElementException("Unknown title");
+        }
+        Account account = accounts.lockById(accountId)
+            .orElseThrow(() -> new AccessDeniedException("Account authentication required"));
+        if (!watchlists.existsByAccount_IdAndTitleId(accountId, titleId)) {
+            watchlists.save(new AccountWatchlistEntry(account, titleId));
+        }
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void remove(Authentication authentication, Long titleId) {
         Long accountId = owner(authentication);
         if (titleId == null || titleId <= 0) {
