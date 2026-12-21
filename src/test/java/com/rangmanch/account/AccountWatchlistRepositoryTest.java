@@ -20,6 +20,22 @@ class AccountWatchlistRepositoryTest {
     }
 
     @Test
+    void membershipIsScopedToBothOwnerAndTitle() {
+        Long first = owner("synthetic.membership.first");
+        Long second = owner("synthetic.membership.second");
+        watchlists.save(new AccountWatchlistEntry(em.getReference(Account.class, first), 7L));
+        watchlists.save(new AccountWatchlistEntry(em.getReference(Account.class, second), 8L));
+        em.flush();
+        em.clear();
+        org.junit.jupiter.api.Assertions.assertTrue(watchlists.existsByAccount_IdAndTitleId(first, 7L));
+        org.junit.jupiter.api.Assertions.assertFalse(watchlists.existsByAccount_IdAndTitleId(second, 7L));
+        org.junit.jupiter.api.Assertions.assertFalse(watchlists.existsByAccount_IdAndTitleId(first, 8L));
+        org.junit.jupiter.api.Assertions.assertTrue(watchlists.existsByAccount_IdAndTitleId(second, 8L));
+        assertEquals(1, watchlists.removeTitle(first, 7L));
+        org.junit.jupiter.api.Assertions.assertFalse(watchlists.existsByAccount_IdAndTitleId(first, 7L));
+    }
+
+    @Test
     void removalIsScopedToOwnerAndTitleAndCanBeRepeated() {
         Long first = owner("synthetic.repo.first");
         Long second = owner("synthetic.repo.second");
