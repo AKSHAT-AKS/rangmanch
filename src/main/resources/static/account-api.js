@@ -1,0 +1,68 @@
+// AI-assisted opt-in account client; does not modify the anonymous demo.
+export function createAccountApi(fetcher = globalThis.fetch.bind(globalThis)) {
+  let generation = 0;
+  let csrf = null;
+  async function request(path, options = {}, epoch = generation) {
+    const response = await fetcher(path, {
+      ...options, credentials: "same-origin", cache: "no-store", redirect: "error"
+    });
+    if (epoch !== generation) throw new Error("Stale account response");
+    if (!response.ok) {
+      if (response.status === 401) { generation++; csrf = null; }
+      if (response.status === 403) csrf = null;
+      const error = new Error("Account request failed: " + response.status);
+      error.status = response.status;
+      throw error;
+    }
+    return response;
+  }
+  async function token(epoch) {
+    if (csrf) return csrf;
+    const response = await request("/account/csrf", {}, epoch);
+    const value = await response.json();
+    if (epoch !== generation) throw new Error("Stale account response");
+    if (!value || typeof value.headerName !== "string" ||
+        !/^X-[A-Za-z0-9-]+$/i.test(value.headerName) ||
+        typeof value.token !== "string" || !value.token)
+      throw new Error("Invalid CSRF response");
+    csrf = value;
+    return value;
+  }
+  async function mutate(path, method, body, epoch) {
+    const value = await token(epoch);
+    if (epoch !== generation) throw new Error("Stale account request");
+    const headers = { [value.headerName]: value.token };
+    if (body !== undefined) headers["Content-Type"] = "application/x-www-form-urlencoded";
+    await request(path, { method, headers, body }, epoch);
+  }
+  async function read(path) {
+    const epoch = generation;
+    const response = await request(path, {}, epoch);
+    const data = await response.json();
+    if (epoch !== generation) throw new Error("Stale account response");
+    return data;
+  }
+  function itemPath(id) {
+    if (!Number.isSafeInteger(id) || id <= 0) throw new TypeError("Invalid title ID");
+    return "/account/watchlist/" + id;
+  }
+  return {
+    async login(username, password) {
+      const epoch = ++generation;
+      csrf = null;
+      await mutate("/account/login", "POST",
+        new URLSearchParams({ username, password }), epoch);
+      csrf = null;
+      await token(epoch);
+    },
+    async logout() {
+      const epoch = ++generation;
+      try { await mutate("/account/logout", "POST", undefined, epoch); }
+      finally { if (epoch === generation) { generation++; csrf = null; } }
+    },
+    me: () => read("/account/me"),
+    watchlist: () => read("/account/watchlist"),
+    save: async id => mutate(itemPath(id), "PUT", undefined, generation),
+    remove: async id => mutate(itemPath(id), "DELETE", undefined, generation)
+  };
+}
