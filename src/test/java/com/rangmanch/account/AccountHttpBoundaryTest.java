@@ -198,6 +198,20 @@ class AccountHttpBoundaryTest {
                     .andExpect(status().isOk()).andReturn();
                 String token = new com.fasterxml.jackson.databind.ObjectMapper()
                     .readTree(csrf.getResponse().getContentAsString()).get("token").asText();
+                // Staged item routes must remain closed until the write policy is reviewed.
+                mvc.perform(put("/account/watchlist/99").session(a))
+                    .andExpect(status().isForbidden());
+                mvc.perform(delete("/account/watchlist/99").session(a))
+                    .andExpect(status().isForbidden());
+                mvc.perform(put("/account/watchlist/99").session(a).header("X-CSRF-TOKEN", token))
+                    .andExpect(status().isForbidden());
+                mvc.perform(delete("/account/watchlist/99").session(a).header("X-CSRF-TOKEN", token)
+                    .param("accountId", second.toString()))
+                    .andExpect(status().isForbidden());
+                mvc.perform(get("/account/watchlist").session(a))
+                    .andExpect(content().json("[3,12]", true));
+                mvc.perform(get("/account/watchlist").session(b))
+                    .andExpect(content().json("[99]", true));
                 mvc.perform(post("/account/watchlist").session(a).header("X-CSRF-TOKEN", token))
                     .andExpect(status().isForbidden());
                 mvc.perform(delete("/account/watchlist").session(a).header("X-CSRF-TOKEN", token))
