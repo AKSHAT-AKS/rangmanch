@@ -177,6 +177,34 @@ class AccountHttpBoundaryTest {
     @Autowired com.rangmanch.title.TitleRepository titles;
 
     @Test
+    void anonymousWatchlistMutationsRequireAuthenticationEvenWithValidCsrf() throws Exception {
+        Long title = titles.saveAndFlush(new com.rangmanch.title.Title(
+            "Synthetic anonymous mutation fixture", com.rangmanch.title.TitleType.MOVIE,
+            2020, "Synthetic", "Test fixture")).getId();
+        try {
+            var bootstrap = mvc.perform(get("/account/csrf"))
+                .andExpect(status().isOk()).andReturn();
+            var session = (org.springframework.mock.web.MockHttpSession)
+                bootstrap.getRequest().getSession(false);
+            org.junit.jupiter.api.Assertions.assertNotNull(session);
+            String token = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(bootstrap.getResponse().getContentAsString()).get("token").asText();
+            mvc.perform(put("/account/watchlist/" + title).session(session))
+                .andExpect(status().isForbidden());
+            mvc.perform(delete("/account/watchlist/" + title).session(session))
+                .andExpect(status().isForbidden());
+            mvc.perform(put("/account/watchlist/" + title).session(session)
+                .header("X-CSRF-TOKEN", token))
+                .andExpect(status().isUnauthorized());
+            mvc.perform(delete("/account/watchlist/" + title).session(session)
+                .header("X-CSRF-TOKEN", token))
+                .andExpect(status().isUnauthorized());
+        } finally {
+            titles.deleteById(title);
+        }
+    }
+
+    @Test
     void watchlistReadIsOwnerScopedAndIgnoresSpoofedOwner() throws Exception {
         String password = "synthetic-watchlist-password";
         Long first = registration.register("synthetic.watchlist.first", password);
