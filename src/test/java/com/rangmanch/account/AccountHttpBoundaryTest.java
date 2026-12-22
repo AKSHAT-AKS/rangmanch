@@ -174,6 +174,7 @@ class AccountHttpBoundaryTest {
         mvc.perform(get("/")).andExpect(status().isOk());
     }
     @Autowired AccountWatchlistRepository watchlists;
+    @Autowired com.rangmanch.title.TitleRepository titles;
 
     @Test
     void watchlistReadIsOwnerScopedAndIgnoresSpoofedOwner() throws Exception {
@@ -198,20 +199,44 @@ class AccountHttpBoundaryTest {
                     .andExpect(status().isOk()).andReturn();
                 String token = new com.fasterxml.jackson.databind.ObjectMapper()
                     .readTree(csrf.getResponse().getContentAsString()).get("token").asText();
-                // Staged item routes must remain closed until the write policy is reviewed.
+                // Missing CSRF tokens must still prevent item mutations.
                 mvc.perform(put("/account/watchlist/99").session(a))
                     .andExpect(status().isForbidden());
                 mvc.perform(delete("/account/watchlist/99").session(a))
                     .andExpect(status().isForbidden());
-                mvc.perform(put("/account/watchlist/99").session(a).header("X-CSRF-TOKEN", token))
-                    .andExpect(status().isForbidden());
+                mvc.perform(put("/account/watchlist/0").session(a).header("X-CSRF-TOKEN", token))
+                    .andExpect(status().isBadRequest());
                 mvc.perform(delete("/account/watchlist/99").session(a).header("X-CSRF-TOKEN", token)
                     .param("accountId", second.toString()))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isNoContent());
                 mvc.perform(get("/account/watchlist").session(a))
                     .andExpect(content().json("[3,12]", true));
                 mvc.perform(get("/account/watchlist").session(b))
                     .andExpect(content().json("[99]", true));
+                Long title = titles.saveAndFlush(new com.rangmanch.title.Title(
+                    "Synthetic HTTP mutation fixture", com.rangmanch.title.TitleType.MOVIE,
+                    2020, "Synthetic", "Test fixture")).getId();
+                try {
+                    for (int i = 0; i < 2; i++) {
+                        mvc.perform(put("/account/watchlist/" + title).session(a)
+                            .header("X-CSRF-TOKEN", token).param("accountId", second.toString()))
+                            .andExpect(status().isNoContent());
+                    }
+                    org.junit.jupiter.api.Assertions.assertTrue(
+                        watchlists.existsByAccount_IdAndTitleId(first, title));
+                    org.junit.jupiter.api.Assertions.assertFalse(
+                        watchlists.existsByAccount_IdAndTitleId(second, title));
+                    for (int i = 0; i < 2; i++) {
+                        mvc.perform(delete("/account/watchlist/" + title).session(a)
+                            .header("X-CSRF-TOKEN", token)).andExpect(status().isNoContent());
+                    }
+                    org.junit.jupiter.api.Assertions.assertFalse(
+                        watchlists.existsByAccount_IdAndTitleId(first, title));
+                } finally {
+                    watchlists.removeTitle(first, title);
+                    watchlists.removeTitle(second, title);
+                    titles.deleteById(title);
+                }
                 mvc.perform(post("/account/watchlist").session(a).header("X-CSRF-TOKEN", token))
                     .andExpect(status().isForbidden());
                 mvc.perform(delete("/account/watchlist").session(a).header("X-CSRF-TOKEN", token))

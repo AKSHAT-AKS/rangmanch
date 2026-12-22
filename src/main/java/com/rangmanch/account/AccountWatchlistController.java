@@ -28,7 +28,7 @@ class AccountWatchlistController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
             .body(watchlists.list(authentication));
     }
-    // Routes remain denied by the account filter chain until HTTP security tests are added.
+    // Item mutations require the account role and session-bound CSRF protection.
     @PutMapping("/account/watchlist/{titleId}")
     ResponseEntity<Void> add(Authentication authentication, @PathVariable Long titleId) {
         try {
