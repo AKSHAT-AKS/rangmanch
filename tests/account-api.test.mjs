@@ -1,0 +1,64 @@
+// AI-assisted regression tests. Run: node --test tests/account-api.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const source = await readFile(new URL('../src/main/resources/static/account-api.js', import.meta.url), 'utf8');
+const { createAccountApi } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const ok = (data) => ({ ok: true, status: 200, json: async () => data });
+const fail = status => ({ ok: false, status });
+const token = value => ok({ headerName: 'X-CSRF-TOKEN', token: value });
+
+test('login refreshes CSRF and mutations use the rotated token', async () => {
+  const calls = [];
+  const replies = [token('before'), ok(), token('after'), ok(), ok()];
+  const api = createAccountApi(async (path, options) => {
+    calls.push({ path, ...options });
+    return replies.shift();
+  });
+  await api.login('synthetic', 'test-password');
+  await api.save(42);
+  await api.remove(42);
+  assert.deepEqual(calls.map(c => c.path), ['/account/csrf', '/account/login', '/account/csrf', '/account/watchlist/42', '/account/watchlist/42']);
+  assert.equal(calls[1].headers['X-CSRF-TOKEN'], 'before');
+  assert.equal(calls[3].headers['X-CSRF-TOKEN'], 'after');
+  assert.equal(calls[4].method, 'DELETE');
+  for (const c of calls) {
+    assert.equal(c.credentials, 'same-origin');
+    assert.equal(c.cache, 'no-store');
+    assert.equal(c.redirect, 'error');
+  }
+});
+
+test('403 invalidates cached CSRF without automatically replaying a write', async () => {
+  const calls = [];
+  const replies = [token('old'), fail(403), token('new'), ok()];
+  const api = createAccountApi(async (path, options) => {
+    calls.push({ path, ...options });
+    return replies.shift();
+  });
+  await assert.rejects(api.save(1), { status: 403 });
+  assert.equal(calls.length, 2);
+  await api.save(1);
+  assert.equal(calls[3].headers['X-CSRF-TOKEN'], 'new');
+});
+
+test('401 invalidates an in-flight read from the same session', async () => {
+  let finish;
+  const api = createAccountApi(async path => {
+    if (path === '/account/watchlist') return new Promise(resolve => { finish = resolve; });
+    return fail(401);
+  });
+  const pending = api.watchlist();
+  const rejected = assert.rejects(pending, /Stale account response/);
+  await assert.rejects(api.me(), { status: 401 });
+  finish(ok([{ id: 1 }]));
+  await rejected;
+});
+
+test('invalid title IDs never reach the network', async () => {
+  const api = createAccountApi(async () => assert.fail('unexpected network request'));
+  for (const id of [0, -1, 1.5, '1', Number.MAX_SAFE_INTEGER + 1]) {
+    await assert.rejects(api.save(id), TypeError);
+    await assert.rejects(api.remove(id), TypeError);
+  }
+});
