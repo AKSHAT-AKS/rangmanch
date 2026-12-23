@@ -137,3 +137,40 @@ test('queued writes never cross a session invalidation', async () => {
   await Promise.all([first, second]);
   assert.deepEqual(methods, ['PUT']);
 });
+
+test('authentication transition excludes competing auth and account operations', async () => {
+  let finish, started;
+  const began = new Promise(resolve => { started = resolve; });
+  const calls = [];
+  const api = createAccountApi(async (path) => {
+    calls.push(path);
+    if (path === '/account/csrf') return token('synthetic');
+    if (path === '/account/login') return new Promise(resolve => { finish = resolve; started(); });
+    return ok({ username: 'synthetic' });
+  });
+  const login = api.login('synthetic', 'test-password');
+  await began;
+  await assert.rejects(api.login('other', 'test-password'), /transition already in progress/);
+  await assert.rejects(api.logout(), /transition already in progress/);
+  await assert.rejects(api.me(), /transition in progress/);
+  await assert.rejects(api.watchlist(), /transition in progress/);
+  await assert.rejects(api.save(42), /transition in progress/);
+  await assert.rejects(api.remove(42), /transition in progress/);
+  assert.deepEqual(calls, ['/account/csrf', '/account/login']);
+  finish(ok());
+  await login;
+  assert.deepEqual(await api.me(), { username: 'synthetic' });
+});
+
+test('authentication guard releases after a failed login and failed logout', async () => {
+  const replies = [token('initial'), fail(500), fail(500), ok({ username: 'synthetic' })];
+  const calls = [];
+  const api = createAccountApi(async path => {
+    calls.push(path);
+    return replies.shift();
+  });
+  await assert.rejects(api.login('synthetic', 'test-password'), { status: 500 });
+  await assert.rejects(api.logout(), { status: 500 });
+  assert.deepEqual(await api.me(), { username: 'synthetic' });
+  assert.deepEqual(calls, ['/account/csrf', '/account/login', '/account/logout', '/account/me']);
+});
