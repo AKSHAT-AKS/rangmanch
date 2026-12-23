@@ -174,3 +174,25 @@ test('authentication guard releases after a failed login and failed logout', asy
   assert.deepEqual(await api.me(), { username: 'synthetic' });
   assert.deepEqual(calls, ['/account/csrf', '/account/login', '/account/logout', '/account/me']);
 });
+
+test('logout drains dispatched writes and rejects queued writes before changing session', async () => {
+  let finish, started;
+  const began = new Promise(resolve => { started = resolve; });
+  const calls = [];
+  const api = createAccountApi(async (path, options) => {
+    calls.push([path, options.method]);
+    if (path === '/account/csrf') return token('synthetic');
+    if (options.method === 'PUT') return new Promise(resolve => { finish = resolve; started(); });
+    return ok();
+  });
+  const first = assert.rejects(api.save(42), /Stale account response/);
+  await began;
+  const queued = assert.rejects(api.remove(42), /Stale account request/);
+  const logout = api.logout();
+  await assert.rejects(api.save(43), /transition in progress/);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, [['/account/csrf', undefined], ['/account/watchlist/42', 'PUT']]);
+  finish(ok());
+  await Promise.all([first, queued, logout]);
+  assert.deepEqual(calls, [['/account/csrf', undefined], ['/account/watchlist/42', 'PUT'], ['/account/logout', 'POST']]);
+});
