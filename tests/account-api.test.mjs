@@ -96,3 +96,44 @@ test('malformed CSRF responses never trigger a mutation', async () => {
     assert.deepEqual(calls, ['/account/csrf']);
   }
 });
+
+test('same-title writes wait for completion and recover after failure', async () => {
+  let finish, started;
+  const began = new Promise(resolve => { started = resolve; });
+  const methods = [];
+  const api = createAccountApi(async (path, options) => {
+    if (path === '/account/csrf') return token('synthetic');
+    methods.push(options.method);
+    if (options.method === 'PUT') return new Promise(resolve => { finish = resolve; started(); });
+    return ok();
+  });
+  const first = api.save(42);
+  const rejected = assert.rejects(first, { status: 500 });
+  await began;
+  const second = api.remove(42);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(methods, ['PUT']);
+  finish(fail(500));
+  await rejected;
+  await second;
+  assert.deepEqual(methods, ['PUT', 'DELETE']);
+});
+
+test('queued writes never cross a session invalidation', async () => {
+  let finish, started;
+  const began = new Promise(resolve => { started = resolve; });
+  const methods = [];
+  const api = createAccountApi(async (path, options) => {
+    if (path === '/account/csrf') return token('synthetic');
+    if (path === '/account/me') return fail(401);
+    methods.push(options.method);
+    return new Promise(resolve => { finish = resolve; started(); });
+  });
+  const first = assert.rejects(api.save(42), /Stale account response/);
+  await began;
+  const second = assert.rejects(api.remove(42), /Stale account request/);
+  await assert.rejects(api.me(), { status: 401 });
+  finish(ok());
+  await Promise.all([first, second]);
+  assert.deepEqual(methods, ['PUT']);
+});
