@@ -196,3 +196,31 @@ test('logout drains dispatched writes and rejects queued writes before changing 
   await Promise.all([first, queued, logout]);
   assert.deepEqual(calls, [['/account/csrf', undefined], ['/account/watchlist/42', 'PUT'], ['/account/logout', 'POST']]);
 });
+
+test('login drains a failed dispatched write before fetching fresh CSRF', async () => {
+  let finish, started;
+  const began = new Promise(resolve => { started = resolve; });
+  const calls = [];
+  let tokens = 0;
+  const api = createAccountApi(async (path, options) => {
+    calls.push([path, options.method, options.headers?.['X-CSRF-TOKEN']]);
+    if (path === '/account/csrf') return token('token-' + (++tokens));
+    if (options.method === 'PUT') return new Promise(resolve => { finish = resolve; started(); });
+    return ok();
+  });
+  const first = assert.rejects(api.save(42), /Stale account response/);
+  await began;
+  const queued = assert.rejects(api.remove(42), /Stale account request/);
+  const login = api.login('synthetic', 'test-password');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.map(c => c[0]), ['/account/csrf', '/account/watchlist/42']);
+  finish(fail(500));
+  await Promise.all([first, queued, login]);
+  assert.deepEqual(calls, [
+    ['/account/csrf', undefined, undefined],
+    ['/account/watchlist/42', 'PUT', 'token-1'],
+    ['/account/csrf', undefined, undefined],
+    ['/account/login', 'POST', 'token-2'],
+    ['/account/csrf', undefined, undefined]
+  ]);
+});
