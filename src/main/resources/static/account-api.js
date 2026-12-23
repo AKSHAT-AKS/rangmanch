@@ -72,6 +72,8 @@ export function createAccountApi(fetcher = globalThis.fetch.bind(globalThis)) {
     login: (username, password) => exclusiveAuth(async () => {
       const epoch = ++generation;
       csrf = null;
+      // Drain dispatched writes before changing the browser session.
+      await Promise.allSettled([...itemQueues.values()]);
       await mutate("/account/login", "POST",
         new URLSearchParams({ username, password }), epoch);
       csrf = null;
@@ -79,6 +81,7 @@ export function createAccountApi(fetcher = globalThis.fetch.bind(globalThis)) {
     }),
     logout: () => exclusiveAuth(async () => {
       const epoch = ++generation;
+      await Promise.allSettled([...itemQueues.values()]);
       try { await mutate("/account/logout", "POST", undefined, epoch); }
       finally { if (epoch === generation) { generation++; csrf = null; } }
     }),
