@@ -2,6 +2,7 @@
 export function createAccountApi(fetcher = globalThis.fetch.bind(globalThis)) {
   let generation = 0;
   let csrf = null;
+  const itemQueues = new Map();
   async function request(path, options = {}, epoch = generation) {
     const response = await fetcher(path, {
       ...options, credentials: "same-origin", cache: "no-store", redirect: "error"
@@ -46,6 +47,18 @@ export function createAccountApi(fetcher = globalThis.fetch.bind(globalThis)) {
     if (!Number.isSafeInteger(id) || id <= 0) throw new TypeError("Invalid title ID");
     return "/account/watchlist/" + id;
   }
+  async function queueItem(id, method) {
+    const path = itemPath(id);
+    const epoch = generation;
+    const previous = itemQueues.get(path) || Promise.resolve();
+    const pending = previous.catch(() => {}).then(() => {
+      if (epoch !== generation) throw new Error("Stale account request");
+      return mutate(path, method, undefined, epoch);
+    });
+    itemQueues.set(path, pending);
+    try { await pending; }
+    finally { if (itemQueues.get(path) === pending) itemQueues.delete(path); }
+  }
   return {
     async login(username, password) {
       const epoch = ++generation;
@@ -62,7 +75,7 @@ export function createAccountApi(fetcher = globalThis.fetch.bind(globalThis)) {
     },
     me: () => read("/account/me"),
     watchlist: () => read("/account/watchlist"),
-    save: async id => mutate(itemPath(id), "PUT", undefined, generation),
-    remove: async id => mutate(itemPath(id), "DELETE", undefined, generation)
+    save: id => queueItem(id, "PUT"),
+    remove: id => queueItem(id, "DELETE")
   };
 }
