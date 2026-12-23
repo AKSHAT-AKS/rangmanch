@@ -2,6 +2,13 @@
 export function createAccountApi(fetcher = globalThis.fetch.bind(globalThis)) {
   let generation = 0;
   let csrf = null;
+  let authPending = false;
+  async function exclusiveAuth(operation) {
+    if (authPending) throw new Error("Account transition already in progress");
+    authPending = true;
+    try { return await operation(); }
+    finally { authPending = false; }
+  }
   const itemQueues = new Map();
   async function request(path, options = {}, epoch = generation) {
     const response = await fetcher(path, {
@@ -37,6 +44,7 @@ export function createAccountApi(fetcher = globalThis.fetch.bind(globalThis)) {
     await request(path, { method, headers, body }, epoch);
   }
   async function read(path) {
+    if (authPending) throw new Error("Account transition in progress");
     const epoch = generation;
     const response = await request(path, {}, epoch);
     const data = await response.json();
@@ -48,6 +56,7 @@ export function createAccountApi(fetcher = globalThis.fetch.bind(globalThis)) {
     return "/account/watchlist/" + id;
   }
   async function queueItem(id, method) {
+    if (authPending) throw new Error("Account transition in progress");
     const path = itemPath(id);
     const epoch = generation;
     const previous = itemQueues.get(path) || Promise.resolve();
@@ -60,19 +69,19 @@ export function createAccountApi(fetcher = globalThis.fetch.bind(globalThis)) {
     finally { if (itemQueues.get(path) === pending) itemQueues.delete(path); }
   }
   return {
-    async login(username, password) {
+    login: (username, password) => exclusiveAuth(async () => {
       const epoch = ++generation;
       csrf = null;
       await mutate("/account/login", "POST",
         new URLSearchParams({ username, password }), epoch);
       csrf = null;
       await token(epoch);
-    },
-    async logout() {
+    }),
+    logout: () => exclusiveAuth(async () => {
       const epoch = ++generation;
       try { await mutate("/account/logout", "POST", undefined, epoch); }
       finally { if (epoch === generation) { generation++; csrf = null; } }
-    },
+    }),
     me: () => read("/account/me"),
     watchlist: () => read("/account/watchlist"),
     save: id => queueItem(id, "PUT"),
