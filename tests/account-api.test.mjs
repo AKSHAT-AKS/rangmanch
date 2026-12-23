@@ -62,3 +62,37 @@ test('invalid title IDs never reach the network', async () => {
     await assert.rejects(api.remove(id), TypeError);
   }
 });
+
+test('session invalidation during JSON decoding rejects stale account data', async () => {
+  let finish, started;
+  const decoding = new Promise(resolve => { started = resolve; });
+  const api = createAccountApi(async path => {
+    if (path === '/account/watchlist') return {
+      ok: true, status: 200,
+      json: () => new Promise(resolve => { finish = resolve; started(); })
+    };
+    return fail(401);
+  });
+  const pending = api.watchlist();
+  const rejected = assert.rejects(pending, /Stale account response/);
+  await decoding;
+  await assert.rejects(api.me(), { status: 401 });
+  finish([{ id: 42 }]);
+  await rejected;
+});
+
+test('malformed CSRF responses never trigger a mutation', async () => {
+  for (const value of [
+    null, { headerName: 'Authorization', token: 'synthetic' },
+    { headerName: 'X-CSRF-TOKEN', token: '' },
+    { headerName: 'X-CSRF-TOKEN', token: 42 }
+  ]) {
+    const calls = [];
+    const api = createAccountApi(async path => {
+      calls.push(path);
+      return ok(value);
+    });
+    await assert.rejects(api.save(42), /Invalid CSRF response/);
+    assert.deepEqual(calls, ['/account/csrf']);
+  }
+});
