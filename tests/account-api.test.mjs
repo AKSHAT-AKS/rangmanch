@@ -224,3 +224,39 @@ test('login drains a failed dispatched write before fetching fresh CSRF', async 
     ['/account/csrf', undefined, undefined]
   ]);
 });
+
+const sessionSource = await readFile(new URL('../src/main/resources/static/account-session.js', import.meta.url), 'utf8');
+const { createAccountSession } = await import('data:text/javascript;base64,' + Buffer.from(sessionSource).toString('base64'));
+
+test('session publishes identity and membership together after failed login', async () => {
+  let finish, started;
+  const began = new Promise(resolve => { started = resolve; });
+  const identity = { username: 'synthetic' };
+  const session = createAccountSession({
+    login: async () => { throw new Error('response lost'); },
+    me: async () => identity,
+    watchlist: () => new Promise(resolve => { finish = resolve; started(); })
+  });
+  const pending = session.login('synthetic', 'test-password');
+  await began;
+  assert.deepEqual(session.snapshot(), { phase: 'reconciling', identity: null, membership: null });
+  await assert.rejects(session.logout(), /transition in progress/);
+  finish([42]);
+  assert.deepEqual(await pending, { phase: 'ready', identity, membership: [42] });
+});
+
+test('session clears old identity on logout and distinguishes uncertainty from 401', async () => {
+  let failure;
+  const session = createAccountSession({
+    me: async () => { if (failure) throw failure; return { username: 'synthetic' }; },
+    watchlist: async () => [42],
+    logout: async () => { throw new Error('response lost'); }
+  });
+  assert.equal((await session.refresh()).phase, 'ready');
+  failure = new Error('network unavailable');
+  const pending = session.logout();
+  assert.deepEqual(session.snapshot(), { phase: 'signing-out', identity: null, membership: null });
+  assert.deepEqual(await pending, { phase: 'uncertain', identity: null, membership: null });
+  failure = Object.assign(new Error('unauthorized'), { status: 401 });
+  assert.deepEqual(await session.refresh(), { phase: 'anonymous', identity: null, membership: null });
+});
