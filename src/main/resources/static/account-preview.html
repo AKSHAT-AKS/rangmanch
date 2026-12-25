@@ -34,6 +34,17 @@ const logout = document.querySelector("#logout");
 const details = document.querySelector("#details");
 const membership = document.querySelector("#membership");
 let pending = false;
+// Revalidate restored pages before displaying a previous session snapshot.
+window.addEventListener("pageshow", event => {
+  if (event.persisted) void run(() => session.refresh());
+});
+window.addEventListener("pagehide", () => {
+  // Avoid retaining credentials or account details in the back-forward cache.
+  form.elements.password.value = "";
+  details.hidden = true;
+  membership.replaceChildren();
+  status.textContent = "Session not checked.";
+});
 function render() {
   const state = session.snapshot();
   const ready = !pending && state.phase === "ready";
