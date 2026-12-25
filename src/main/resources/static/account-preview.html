@@ -34,11 +34,18 @@ const logout = document.querySelector("#logout");
 const details = document.querySelector("#details");
 const membership = document.querySelector("#membership");
 let pending = false;
+let suspended = false;
+let needsRefresh = false;
 // Revalidate restored pages before displaying a previous session snapshot.
 window.addEventListener("pageshow", event => {
-  if (event.persisted) void run(() => session.refresh());
+  if (!event.persisted) return;
+  suspended = false;
+  needsRefresh = true;
+  if (!pending) void revalidate();
 });
 window.addEventListener("pagehide", () => {
+  suspended = true;
+  needsRefresh = true;
   // Avoid retaining credentials or account details in the back-forward cache.
   form.elements.password.value = "";
   details.hidden = true;
@@ -47,13 +54,14 @@ window.addEventListener("pagehide", () => {
 });
 function render() {
   const state = session.snapshot();
-  const ready = !pending && state.phase === "ready";
-  for (const control of form.elements) control.disabled = pending || ready;
-  refresh.disabled = pending;
+  const blocked = pending || suspended || needsRefresh;
+  const ready = !blocked && state.phase === "ready";
+  for (const control of form.elements) control.disabled = blocked || ready;
+  refresh.disabled = blocked;
   logout.disabled = !ready;
   details.hidden = !ready;
   membership.replaceChildren();
-  status.textContent = pending ? "Checking account session…" :
+  status.textContent = blocked ? "Checking account session…" :
     ready ? "Signed in." :
     state.phase === "anonymous" ? "Not signed in." :
     "Session unconfirmed. Check the session before relying on account data.";
@@ -65,13 +73,21 @@ function render() {
     }
   }
 }
+async function revalidate() {
+  needsRefresh = false;
+  await run(() => session.refresh());
+}
 async function run(operation) {
-  if (pending) return;
+  if (pending || suspended) return;
   pending = true;
   render();
   try { await operation(); }
   catch { /* Never display raw server errors or credentials. */ }
-  finally { pending = false; render(); }
+  finally {
+    pending = false;
+    if (!suspended && needsRefresh) void revalidate();
+    else render();
+  }
 }
 form.addEventListener("submit", event => {
   event.preventDefault();
