@@ -320,3 +320,23 @@ test('restored preview hides stale membership until pending login and fresh chec
   assert.equal(nodes.refresh.disabled, false);
   assert.equal(nodes.details.hidden, true);
 });
+
+test('partial membership failure never publishes authenticated identity', async () => {
+  let failRead = false;
+  const session = createAccountSession({
+    me: async () => ({ accountId: 7 }),
+    watchlist: async () => {
+      if (failRead) throw Object.assign(new Error('unavailable'), { status: 503 });
+      return [42];
+    }
+  });
+  assert.equal((await session.refresh()).phase, 'ready');
+  failRead = true;
+  assert.deepEqual(await session.refresh(), {
+    phase: 'uncertain', identity: null, membership: null
+  });
+  failRead = false;
+  assert.deepEqual(await session.refresh(), {
+    phase: 'ready', identity: { accountId: 7 }, membership: [42]
+  });
+});
