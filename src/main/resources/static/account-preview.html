@@ -48,6 +48,9 @@ window.addEventListener("pagehide", () => {
   needsRefresh = true;
   // Avoid retaining credentials or account details in the back-forward cache.
   form.elements.password.value = "";
+  for (const control of form.elements) control.disabled = true;
+  refresh.disabled = true;
+  logout.disabled = true;
   details.hidden = true;
   membership.replaceChildren();
   status.textContent = "Session not checked.";
