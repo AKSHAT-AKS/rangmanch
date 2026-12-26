@@ -299,6 +299,11 @@ test('restored preview hides stale membership until pending login and fresh chec
   nodes.login.submit({ preventDefault() {} });
   assert.equal(password.value, '');
   handlers.pagehide();
+  assert.equal(nodes.refresh.disabled, true);
+  assert.equal(nodes.logout.disabled, true);
+  for (const control of nodes.login.elements) assert.equal(control.disabled, true);
+  assert.equal(nodes.details.hidden, true);
+  assert.equal(nodes.membership.children.length, 0);
   handlers.pageshow({ persisted: true });
   assert.equal(checks, 0);
   assert.equal(nodes.details.hidden, true);
