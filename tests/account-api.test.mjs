@@ -260,3 +260,58 @@ test('session clears old identity on logout and distinguishes uncertainty from 4
   failure = Object.assign(new Error('unauthorized'), { status: 401 });
   assert.deepEqual(await session.refresh(), { phase: 'anonymous', identity: null, membership: null });
 });
+
+
+// Exercise the actual preview script with a minimal DOM/event harness, not a real BFCache.
+test('restored preview hides stale membership until pending login and fresh check settle', async () => {
+  const html = await readFile(new URL('../src/main/resources/static/account-preview.html', import.meta.url), 'utf8');
+  const { runInNewContext } = await import('node:vm');
+  const handlers = {};
+  const element = () => ({
+    hidden: false, disabled: false, value: '', children: [],
+    addEventListener(name, fn) { this[name] = fn; },
+    replaceChildren() { this.children = []; },
+    append(item) { this.children.push(item); }
+  });
+  const nodes = Object.fromEntries(['login','status','refresh','logout','details','membership'].map(id => [id, element()]));
+  const username = element(), password = element();
+  nodes.login.elements = Object.assign([username, password, element()], { username, password });
+  username.value = 'synthetic';
+  password.value = 'test-password';
+  let finishLogin, finishRefresh, checks = 0;
+  let state = { phase: 'anonymous' };
+  const session = {
+    snapshot: () => state,
+    login: () => new Promise(resolve => { finishLogin = () => {
+      state = { phase: 'ready', membership: [42] }; resolve();
+    }; }),
+    refresh: () => new Promise(resolve => { checks++; finishRefresh = () => {
+      state = { phase: 'anonymous' }; resolve();
+    }; })
+  };
+  const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1]
+    .replace(/^import .*;$/gm, '');
+  runInNewContext(script, {
+    createAccountApi: () => ({}), createAccountSession: () => session,
+    document: { querySelector: selector => nodes[selector.slice(1)], createElement: element },
+    window: { addEventListener: (name, fn) => { handlers[name] = fn; } }
+  });
+  nodes.login.submit({ preventDefault() {} });
+  assert.equal(password.value, '');
+  handlers.pagehide();
+  handlers.pageshow({ persisted: true });
+  assert.equal(checks, 0);
+  assert.equal(nodes.details.hidden, true);
+  finishLogin();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(checks, 1);
+  assert.equal(nodes.details.hidden, true);
+  assert.equal(nodes.membership.children.length, 0);
+  assert.equal(nodes.logout.disabled, true);
+  assert.equal(nodes.refresh.disabled, true);
+  finishRefresh();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(nodes.status.textContent, 'Not signed in.');
+  assert.equal(nodes.refresh.disabled, false);
+  assert.equal(nodes.details.hidden, true);
+});
