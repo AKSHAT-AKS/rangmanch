@@ -23,9 +23,13 @@ def main():
             try:
                 page = browser.new_page()
                 origin = f"http://127.0.0.1:{server.server_port}"
-                state = {"fail": False, "ids": [17]}
-                page.route("**/account/me", lambda route: route.fulfill(
-                    json={"username": "synthetic"}))
+                state = {"fail": False, "expired": False, "ids": [17]}
+                def identity(route):
+                    if state["expired"]:
+                        route.fulfill(status=401, body="")
+                    else:
+                        route.fulfill(json={"username": "synthetic"})
+                page.route("**/account/me", identity)
                 def membership(route):
                     if state["fail"]:
                         route.fulfill(status=503, body="")
@@ -64,6 +68,14 @@ def main():
                 expect(status).to_have_text("Signed in.")
                 expect(entries).to_have_text(["41"])
                 expect(refresh).to_be_enabled()
+                # Expiration must clear a previously visible authenticated snapshot.
+                state["expired"] = True
+                refresh.click()
+                expect(status).to_have_text("Not signed in.")
+                expect(details).to_be_hidden()
+                expect(entries).to_have_count(0)
+                expect(page.locator("#logout")).to_be_disabled()
+                expect(page.locator("#login button")).to_be_enabled()
             finally:
                 browser.close()
     finally:
