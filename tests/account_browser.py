@@ -52,6 +52,18 @@ def main():
                 expect(status).to_have_text("Signed in.")
                 expect(entries).to_have_text(["29"])
                 expect(page.locator("#logout")).to_be_enabled()
+                # Exercise the lifecycle handlers in Chromium without claiming BFCache use.
+                page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}))")
+                expect(details).to_be_hidden()
+                expect(entries).to_have_count(0)
+                expect(refresh).to_be_disabled()
+                expect(page.locator("#logout")).to_be_disabled()
+                expect(page.locator("#login button")).to_be_disabled()
+                state["ids"] = [41]
+                page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+                expect(status).to_have_text("Signed in.")
+                expect(entries).to_have_text(["41"])
+                expect(refresh).to_be_enabled()
             finally:
                 browser.close()
     finally:
