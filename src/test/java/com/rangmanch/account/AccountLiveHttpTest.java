@@ -60,6 +60,32 @@ class AccountLiveHttpTest {
         }
     }
 
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(
+        named = "RANGMANCH_LIVE_BROWSER", matches = "true")
+    void chromiumUsesDisposableSpringServer() throws Exception {
+        String username = "synthetic.live.browser";
+        String password = "synthetic-browser-password";
+        Long id = registration.register(username, password);
+        Process child = null;
+        try {
+            var builder = new ProcessBuilder("python", "tests/account_live_browser.py",
+                "--origin", "http://127.0.0.1:" + port).inheritIO();
+            builder.environment().put("RANGMANCH_TEST_USERNAME", username);
+            builder.environment().put("RANGMANCH_TEST_PASSWORD", password);
+            child = builder.start();
+            assertTrue(child.waitFor(90, java.util.concurrent.TimeUnit.SECONDS),
+                "Live Chromium test timed out");
+            assertEquals(0, child.exitValue(), "Live Chromium test failed");
+        } finally {
+            if (child != null && child.isAlive()) {
+                child.destroyForcibly();
+                child.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+            }
+            accounts.deleteById(id);
+        }
+    }
+
     private String sessionId(CookieManager jar) {
         return jar.getCookieStore().getCookies().stream()
             .filter(cookie -> cookie.getName().equals("JSESSIONID"))
