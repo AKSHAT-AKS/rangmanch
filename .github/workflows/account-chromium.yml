@@ -18,3 +18,12 @@ jobs:
       - run: python -m pip install playwright==1.51.0
       - run: python -m playwright install --with-deps chromium
       - run: python tests/account_browser.py
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Run live Spring and Chromium integration
+        env:
+          RANGMANCH_LIVE_BROWSER: 'true'
+        run: mvn --batch-mode --no-transfer-progress -Dtest=AccountLiveHttpTest -Dsurefire.failIfNoSpecifiedTests=true test
