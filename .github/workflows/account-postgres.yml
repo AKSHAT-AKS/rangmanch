@@ -33,21 +33,8 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Run restart regression on PostgreSQL
-        shell: bash
-        run: |
-          # Adapt the existing restart fixture only in this disposable checkout.
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('src/test/java/com/rangmanch/account/AccountRestartPersistenceTest.java')
-          s = p.read_text()
-          replacements = {
-              '"jdbc:h2:file:" + directory.resolve("accounts").toAbsolutePath()': '"jdbc:postgresql://localhost:5432/rangmanch_test"',
-              '--spring.datasource.username=sa': '--spring.datasource.username=synthetic',
-              '"--spring.datasource.password="': '"--spring.datasource.password=synthetic-ci-only"',
-          }
-          for old, new in replacements.items():
-              assert s.count(old) == 1, old
-              s = s.replace(old, new)
-          p.write_text(s)
-          PY
-          mvn -B -Dtest=AccountRestartPersistenceTest -Dsurefire.failIfNoSpecifiedTests=true test
+        env:
+          RANGMANCH_TEST_JDBC_URL: jdbc:postgresql://localhost:5432/rangmanch_test
+          RANGMANCH_TEST_DB_USER: synthetic
+          RANGMANCH_TEST_DB_PASSWORD: synthetic-ci-only
+        run: mvn -B -Dtest=AccountRestartPersistenceTest -Dsurefire.failIfNoSpecifiedTests=true test
