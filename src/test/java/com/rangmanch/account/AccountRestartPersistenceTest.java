@@ -16,7 +16,8 @@ class AccountRestartPersistenceTest {
 
     @Test
     void accountAndPasswordHashSurviveApplicationRestart() {
-        String url = "jdbc:h2:file:" + directory.resolve("accounts").toAbsolutePath();
+        String url = System.getenv().getOrDefault("RANGMANCH_TEST_JDBC_URL",
+            "jdbc:h2:file:" + directory.resolve("accounts").toAbsolutePath());
         String password = "synthetic-restart-password";
         Long id;
         String hash;
@@ -39,8 +40,8 @@ class AccountRestartPersistenceTest {
         return new SpringApplicationBuilder(RangmanchApplication.class)
             .web(WebApplicationType.NONE)
             .run("--spring.datasource.url=" + url,
-                "--spring.datasource.username=sa",
-                "--spring.datasource.password=",
+                "--spring.datasource.username=" + System.getenv().getOrDefault("RANGMANCH_TEST_DB_USER", "sa"),
+                "--spring.datasource.password=" + System.getenv().getOrDefault("RANGMANCH_TEST_DB_PASSWORD", ""),
                 "--spring.jpa.hibernate.ddl-auto=update",
                 "--spring.h2.console.enabled=false");
     }
