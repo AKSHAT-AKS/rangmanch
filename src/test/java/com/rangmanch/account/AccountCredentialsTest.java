@@ -23,7 +23,7 @@ class AccountCredentialsTest {
     @Test
     void rejectsInvalidPasswordsBeforeHashing() {
         for (String password : new String[] {null, "", "short", " ".repeat(12),
-                "a".repeat(73), "é".repeat(37), "synthetic\\0password"}) {
+                "a".repeat(73), "é".repeat(37), "synthetic\0password"}) {
             assertThrows(IllegalArgumentException.class,
                 () -> credentials.create("demo.user", password));
         }
