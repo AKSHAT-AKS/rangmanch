@@ -1,0 +1,40 @@
+name: Account PostgreSQL persistence
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'pom.xml'
+      - '.github/workflows/account-postgres.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: rangmanch_test
+          POSTGRES_USER: synthetic
+          POSTGRES_PASSWORD: synthetic-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U synthetic -d rangmanch_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Run restart regression on PostgreSQL
+        env:
+          RANGMANCH_TEST_JDBC_URL: jdbc:postgresql://localhost:5432/rangmanch_test
+          RANGMANCH_TEST_DB_USER: synthetic
+          RANGMANCH_TEST_DB_PASSWORD: synthetic-ci-only
+        run: mvn -B -Dtest=AccountRestartPersistenceTest -Dsurefire.failIfNoSpecifiedTests=true test
