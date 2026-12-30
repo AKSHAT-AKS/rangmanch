@@ -23,7 +23,7 @@ class AccountCredentialsTest {
     @Test
     void rejectsInvalidPasswordsBeforeHashing() {
         for (String password : new String[] {null, "", "short", " ".repeat(12),
-                "a".repeat(73), "é".repeat(37), "synthetic\0password"}) {
+                "a".repeat(73), "é".repeat(37), "synthetic\\0password"}) {
             assertThrows(IllegalArgumentException.class,
                 () -> credentials.create("demo.user", password));
         }
@@ -36,6 +36,7 @@ class AccountCredentialsTest {
         assertTrue(credentials.matches(account, password));
         assertFalse(credentials.matches(account, password + "x"));
     }
+
     @Test
     void countsSupplementaryCharactersRatherThanUtf16Units() {
         String symbol = new String(Character.toChars(0x1F642));
@@ -55,5 +56,10 @@ class AccountCredentialsTest {
             () -> credentials.create("demo.user", malformed));
         Account account = credentials.create("demo.user", "synthetic-password?");
         assertFalse(credentials.matches(account, malformed));
+    }
+
+    @Test
+    void nullAccountNeverAuthenticatesEvenWithValidPassword() {
+        assertFalse(credentials.matches(null, "synthetic-test-password"));
     }
 }
