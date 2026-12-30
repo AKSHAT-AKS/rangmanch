@@ -22,6 +22,11 @@ class AccountTest {
     }
 
     @Test
+    void rejectsNullLoginExplicitly() {
+        assertThrows(NullPointerException.class, () -> Account.normalizeLogin(null));
+    }
+
+    @Test
     void rejectsInvalidLogins() {
         for (String login : new String[]{"", "ab", "demo user", "../demo", "démouser", "demоuser", "a".repeat(81)}) {
             assertThrows(IllegalArgumentException.class, () -> Account.normalizeLogin(login));
