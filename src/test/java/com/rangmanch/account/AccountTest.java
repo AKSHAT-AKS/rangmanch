@@ -23,7 +23,7 @@ class AccountTest {
 
     @Test
     void rejectsInvalidLogins() {
-        for (String login : new String[]{"", "ab", "demo user", "../demo", "a".repeat(81)}) {
+        for (String login : new String[]{"", "ab", "demo user", "../demo", "démouser", "demоuser", "a".repeat(81)}) {
             assertThrows(IllegalArgumentException.class, () -> Account.normalizeLogin(login));
         }
     }
