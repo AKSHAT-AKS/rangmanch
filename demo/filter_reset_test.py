@@ -36,4 +36,12 @@ with sync_playwright() as p:
     expect(catalogue).to_have_count(26)
     expect(page.locator("#count")).to_contain_text("26 titles")
 
+    # The reset action must remain usable without a pointer.
+    page.locator("#q").fill("Interstellar")
+    expect(catalogue).to_have_count(1)
+    page.locator("#clear").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#q")).to_have_value("")
+    expect(catalogue).to_have_count(26)
+
     browser.close()
