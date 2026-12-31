@@ -28,6 +28,16 @@ class TitleCatalogServiceTest {
     }
 
     @Test
+    void querySearchFiltersResultsByRequestedType() {
+        Title movie = new Title("Dune", TitleType.MOVIE, 2021, "Science Fiction", "A desert epic.");
+        Title series = new Title("Dune: Prophecy", TitleType.SERIES, 2024, "Science Fiction", "A related series.");
+        when(repository.findByNameContainingIgnoreCaseOrderByNameAsc("Dune")).thenReturn(List.of(movie, series));
+
+        assertThat(service.search("Dune", TitleType.MOVIE)).containsExactly(movie);
+        verify(repository).findByNameContainingIgnoreCaseOrderByNameAsc("Dune");
+    }
+
+    @Test
     void blankSearchReturnsAllTitlesInAlphabeticalOrder() {
         Title zulu = new Title("Zulu", TitleType.MOVIE, 1964, "Drama", "A film.");
         Title alpha = new Title("Alpha", TitleType.SERIES, 2020, "Drama", "A series.");
