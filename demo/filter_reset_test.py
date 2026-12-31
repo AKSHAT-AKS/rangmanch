@@ -24,4 +24,16 @@ with sync_playwright() as p:
     expect(catalogue).to_have_count(26)
     expect(page.locator("#count")).to_contain_text("26 titles")
 
+    # Clear must reset every filter control, not only the search query.
+    page.locator("#kind").select_option("Movie")
+    page.locator("#genre").select_option("Drama")
+    page.locator("#language").select_option("Hindi")
+    page.locator("#mood").select_option("inspiring")
+    page.locator("#max").select_option("120")
+    page.locator("#clear").click()
+    for control in ("q", "kind", "genre", "language", "mood", "max"):
+        expect(page.locator(f"#{control}")).to_have_value("")
+    expect(catalogue).to_have_count(26)
+    expect(page.locator("#count")).to_contain_text("26 titles")
+
     browser.close()
