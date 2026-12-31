@@ -15,4 +15,13 @@ with sync_playwright() as p:
     expect(catalogue).to_have_count(26)
     expect(page.locator("#count")).to_contain_text("26 titles")
 
+    # Clearing a query with zero matches must also restore the full catalogue.
+    page.locator("#q").fill("no-title-matches-this-query")
+    expect(catalogue).to_have_count(0)
+    expect(page.locator("#count")).to_contain_text("0 titles")
+    page.locator("#clear").click()
+    expect(page.locator("#q")).to_have_value("")
+    expect(catalogue).to_have_count(26)
+    expect(page.locator("#count")).to_contain_text("26 titles")
+
     browser.close()
