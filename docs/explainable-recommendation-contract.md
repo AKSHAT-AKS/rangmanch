@@ -25,7 +25,7 @@ Proposed baseline:
 ```text
 score = 0.50 * genre_overlap
       + 0.30 * language_match
-      + 0.20 * mood_match
+      + 0.20 * mood_overlap
 ```
 
 Feature definitions for the baseline:
@@ -71,6 +71,8 @@ Do not expose raw profile fields, private watch history, or another account's ac
 ## Evaluation before enabling personalization
 
 Evaluate on a held-out, synthetic query-to-relevant-title set. Report precision@k and recall@k, and compare against a deterministic metadata baseline. Keep the split fixed and publish the fixture-generation method. Do not tune weights on the held-out set.
+
+To reduce evaluation leakage, split by query intent or synthetic user group before generating any derived examples; do not let near-duplicate queries or the same synthetic profile appear in both training/tuning and held-out partitions. Freeze the candidate catalogue snapshot and relevance labels for the evaluation run. If there is no separate training step, use a development partition for weight selection and reserve the held-out partition for one final report. Include the number of queries, relevant items, and empty-relevance queries alongside each metric so small denominators are visible. Treat this as a reproducibility protocol, not evidence of recommendation quality until an executable evaluator and results exist.
 
 ## Interview notes
 
