@@ -28,7 +28,14 @@ score = 0.50 * genre_overlap
       + 0.20 * mood_match
 ```
 
-These weights are an initial engineering hypothesis, not empirically validated quality claims. Missing metadata contributes no positive evidence; it must not be treated as a match.
+Feature definitions for the baseline:
+
+- Genre overlap is Jaccard similarity between the explicitly selected genre set and the candidate's genre set.
+- Language match is 1 only when normalized language codes are equal; otherwise it is 0.
+- Mood overlap is Jaccard similarity between the selected supported mood-tag set and the candidate's mood-tag set.
+- An empty or unavailable feature set contributes 0. The denominator remains the fixed weight sum; do not renormalize remaining features, because that would make scores incomparable across candidates with different metadata completeness.
+
+These weights and feature definitions are an initial engineering hypothesis, not empirically validated quality claims. Missing metadata contributes no positive evidence; it must not be treated as a match.
 
 ## Explanation contract
 
@@ -53,7 +60,7 @@ Do not expose raw profile fields, private watch history, or another account's ac
 | --- | --- |
 | Genre and language both match | Both signals appear in the explanation |
 | Only genre matches | Explanation mentions genre only |
-| Candidate metadata is missing | Missing feature adds no score |
+| Candidate metadata is missing | Missing feature adds no score and weights are not renormalized |
 | Two candidates have equal scores | Stable title-ID tie-break |
 | No positive signal exists | Candidate is omitted |
 | Anonymous request includes a forged account ID | ID is ignored or rejected; no profile lookup |
@@ -67,4 +74,4 @@ Evaluate on a held-out, synthetic query-to-relevant-title set. Report precision@
 
 ## Interview notes
 
-Candidate generation narrows the search space; ranking orders those candidates. A score is not automatically a probability or a user-facing rating. Deterministic tie-breaking makes tests reproducible. A cold-start path prevents missing profile data from becoming a server error. Explanations should be derived from the same feature contributions used by the ranker, avoiding post-hoc rationales that do not reflect the actual decision.
+Candidate generation narrows the search space; ranking orders those candidates. Jaccard similarity measures set overlap as intersection divided by union. A score is not automatically a probability or a user-facing rating. Keeping the weight denominator fixed avoids rewarding candidates merely for missing metadata. Deterministic tie-breaking makes tests reproducible. A cold-start path prevents missing profile data from becoming a server error. Explanations should be derived from the same feature contributions used by the ranker, avoiding post-hoc rationales that do not reflect the actual decision.
