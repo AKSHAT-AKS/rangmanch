@@ -84,13 +84,20 @@ with sync_playwright() as p:
     page.locator("#tvq").fill("Panchayat")
     page.locator("#tvform button").click()
     expect(page.locator("#tvresults .card")).to_have_count(1)
-    expect(page.locator("#tvresults")).to_contain_text("Panchayat")
+    expect(page.locator("#tvresults").get_by_text("Panchayat")).to_be_visible()
     # A failed follow-up search must not leave results from the previous query visible.
     page.route("**/search/shows?q=Offline*", lambda route: route.fulfill(status=503, body="temporarily unavailable"))
     page.locator("#tvq").fill("Offline")
     page.locator("#tvform button").click()
     expect(page.locator("#tvmsg")).to_contain_text("Search unavailable")
     expect(page.locator("#tvresults")).to_contain_text("Search failed. Try again later.")
+    expect(page.locator("#tvresults .card")).to_have_count(0)
+    # A successful empty response must also replace prior results with an empty state.
+    page.route("**/search/shows?q=Nothing*", lambda route: route.fulfill(status=200, content_type="application/json", body="[]"))
+    page.locator("#tvq").fill("Nothing")
+    page.locator("#tvform button").click()
+    expect(page.locator("#tvmsg")).to_contain_text("0 results")
+    expect(page.locator("#tvresults")).to_contain_text("No matching titles.")
     expect(page.locator("#tvresults .card")).to_have_count(0)
     assert not errors, errors
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "Mobile layout overflow"
