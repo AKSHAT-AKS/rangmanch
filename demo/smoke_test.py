@@ -18,6 +18,12 @@ with sync_playwright() as p:
     page.keyboard.press("Escape")
     expect(page.locator("#detail")).not_to_be_visible()
     expect(details_button).to_be_focused()
+    # The explicit close control must provide the same focus-restoration behaviour.
+    details_button.click()
+    expect(page.locator("#detail")).to_be_visible()
+    page.locator("#close").click()
+    expect(page.locator("#detail")).not_to_be_visible()
+    expect(details_button).to_be_focused()
     details_button.click()
     expect(page.locator("#detail")).to_be_visible()
     page.get_by_label("Viewing status").select_option("Watched")
@@ -78,7 +84,7 @@ with sync_playwright() as p:
     page.locator("#tvq").fill("Panchayat")
     page.locator("#tvform button").click()
     expect(page.locator("#tvresults .card")).to_have_count(1)
-    expect(page.locator("#tvresults")).to_contain_text("Panchayat")
+    expect(page.locator("#tvresults").to_contain_text("Panchayat")
     assert not errors, errors
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "Mobile layout overflow"
     browser.close()
