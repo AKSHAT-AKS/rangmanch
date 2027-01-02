@@ -85,6 +85,13 @@ with sync_playwright() as p:
     page.locator("#tvform button").click()
     expect(page.locator("#tvresults .card")).to_have_count(1)
     expect(page.locator("#tvresults")).to_contain_text("Panchayat")
+    # A failed follow-up search must not leave results from the previous query visible.
+    page.route("**/search/shows?q=Offline*", lambda route: route.fulfill(status=503, body="temporarily unavailable"))
+    page.locator("#tvq").fill("Offline")
+    page.locator("#tvform button").click()
+    expect(page.locator("#tvmsg")).to_contain_text("Search unavailable")
+    expect(page.locator("#tvresults")).to_contain_text("Search failed. Try again later.")
+    expect(page.locator("#tvresults .card")).to_have_count(0)
     assert not errors, errors
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "Mobile layout overflow"
     browser.close()
