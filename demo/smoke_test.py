@@ -84,7 +84,7 @@ with sync_playwright() as p:
     page.locator("#tvq").fill("Panchayat")
     page.locator("#tvform button").click()
     expect(page.locator("#tvresults .card")).to_have_count(1)
-    expect(page.locator("#tvresults").to_contain_text("Panchayat")
+    expect(page.locator("#tvresults")).to_contain_text("Panchayat")
     assert not errors, errors
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "Mobile layout overflow"
     browser.close()
